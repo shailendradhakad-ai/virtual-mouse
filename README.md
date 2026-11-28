@@ -4,7 +4,7 @@ Control your computer mouse with hand gestures using a webcam. No physical mouse
 Built with Python, OpenCV and MediaPipe.
 
 ## Demo
-Demo video: (YouTube link here)
+Web demo (browser version): https://shailendradhakad-ai.github.io/virtual-mouse/
 
 ## Gestures
 | Action | Gesture |
