@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual Mouse: Web Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<style>
+:root{--paper:#f3f5f2;--ink:#14201c;--moss:#2e6b58;--mint:#d6e6de;--pt:#e8335d;--line:#c3d3ca;--white:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 "Source Sans 3",system-ui,sans-serif}
+h1,h2{font-family:"Bricolage Grotesque",system-ui,sans-serif;margin:0;line-height:1.1}
+header{max-width:1100px;margin:0 auto;padding:40px 20px 8px}
+h1{font-size:clamp(2rem,5vw,3.4rem);font-weight:800}
+header p{max-width:60ch;margin:12px 0 0}
+main{max-width:1100px;margin:0 auto;padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:24px}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+h2{font-size:1.25rem;margin-bottom:10px}
+.cam{position:relative;aspect-ratio:4/3;background:var(--ink);border-radius:10px;overflow:hidden}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1);object-fit:cover}
+.cam .box{position:absolute;inset:20%;border:2px dashed rgba(255,255,255,.55);border-radius:6px;pointer-events:none}
+#gesture{position:absolute;left:10px;top:10px;background:var(--white);color:var(--ink);padding:2px 10px;border-radius:99px;font-weight:600;font-size:.95rem}
+button.start{font:600 1rem "Source Sans 3",sans-serif;background:var(--moss);color:var(--white);border:0;border-radius:8px;padding:10px 18px;cursor:pointer;margin-top:12px}
+button.start:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:3px solid var(--pt);outline-offset:2px}
+#status{margin:8px 0 0;min-height:1.5em}
+dl{margin:16px 0 0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px}
+dt{font-weight:600}dd{margin:0}
+#sandbox{position:relative;background:var(--white);border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:12px;aspect-ratio:4/3;overflow:hidden;align-content:start}
+#sandbox .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.target{border:2px solid var(--moss);background:var(--mint);border-radius:8px;padding:10px;text-align:center;font:600 1rem "Source Sans 3",sans-serif;color:var(--ink);cursor:pointer;user-select:none}
+button.target:hover{background:#c4dccf}
+.scroller{height:120px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 12px;scroll-behavior:auto}
+.scroller div{padding:4px 0;border-bottom:1px solid var(--mint)}
+#cursor{position:absolute;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:var(--pt);border:3px solid var(--white);box-shadow:0 0 0 1px var(--pt);pointer-events:none;display:none;z-index:5}
+.ripple{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:3px solid var(--pt);pointer-events:none;animation:rip .5s ease-out forwards;z-index:4}
+@keyframes rip{from{transform:scale(.3);opacity:1}to{transform:scale(1.4);opacity:0}}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s;z-index:20}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--white);padding:10px 18px;border-radius:8px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:30}
+footer{max-width:1100px;margin:0 auto;padding:8px 20px 40px}
+footer a{color:var(--moss);font-weight:600}
+@media(prefers-reduced-motion:reduce){.ripple{animation:none;opacity:0}#flash,#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Move your hand. Click in the air.</h1>
+  <p>This is the browser version of my Virtual Mouse project. Start the camera, then use hand gestures to control the pink cursor inside the practice area. Your video stays on your device.</p>
+</header>
+<main>
+  <section>
+    <h2>Your camera</h2>
+    <div class="cam">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div class="box"></div>
+      <div id="gesture">no hand</div>
+    </div>
+    <button class="start" id="startBtn">Start camera</button>
+    <p id="status">Keep your hand inside the dashed box, about 40 to 60 cm from the camera.</p>
+    <dl>
+      <dt>Move</dt><dd>Index and middle straight, thumb close to the index base</dd>
+      <dt>Left click</dt><dd>Bend your index finger a little</dd>
+      <dt>Right click</dt><dd>Bend your middle finger a little</dd>
+      <dt>Double click</dt><dd>Close the fingers, keep the thumb out</dd>
+      <dt>Scroll</dt><dd>Peace sign with thumb out, ring and pinky bent, then move up or down</dd>
+      <dt>Screenshot</dt><dd>Closed fist</dd>
+    </dl>
+  </section>
+  <section>
+    <h2>Practice area</h2>
+    <div id="sandbox">
+      <div id="cursor"></div>
+      <div class="row">
+        <button class="target" id="leftBtn">Left click: <span id="leftCount">0</span></button>
+        <div class="target" id="rightBox" tabindex="0">Right click here</div>
+      </div>
+      <div class="target" id="folder">Double-click this folder: <span id="folderState">closed</span></div>
+      <div class="scroller" id="list"></div>
+    </div>
+    <p>No webcam? The practice area also works with your normal mouse.</p>
+  </section>
+</main>
+<footer>
+  The full desktop version controls your real mouse. Source code: <a href="https://github.com/shailendradhakad-ai/virtual-mouse">github.com/shailendradhakad-ai/virtual-mouse</a>
+</footer>
+<div id="flash"></div>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const video = $('#video'), canvas = $('#overlay'), ctx = canvas.getContext('2d');
+const sandbox = $('#sandbox'), cursor = $('#cursor'), gestureEl = $('#gesture');
+const BEND = 1.25, FAR = 0.08, HOLD = 150, COOLDOWN = 1000, MARGIN = 0.2, SCROLL_SPEED = 1500, SCROLL_DEAD = 0.008;
+const LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+let cx = 0, cy = 0, cur = null, since = 0, fired = false, lastAct = 0, prevScroll = null;
+
+// practice area content
+const list = $('#list');
+for (let i = 1; i <= 30; i++) { const d = document.createElement('div'); d.textContent = 'Scroll item ' + i; list.appendChild(d); }
+list.classList.add('scroller');
+let leftCount = 0;
+$('#leftBtn').addEventListener('click', () => { $('#leftCount').textContent = ++leftCount; });
+$('#rightBox').addEventListener('contextmenu', e => { e.preventDefault(); $('#rightBox').textContent = 'Right click detected'; });
+$('#folder').addEventListener('dblclick', () => {
+  const s = $('#folderState'); s.textContent = s.textContent === 'closed' ? 'opened' : 'closed';
+});
+
+function say(t) {
+  const el = $('#toast'); el.textContent = t; el.style.opacity = 1;
+  clearTimeout(say.t); say.t = setTimeout(() => el.style.opacity = 0, 1600);
+}
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const curl = (lm, tip, pip) => dist(lm[tip], lm[0]) / dist(lm[pip], lm[0]);
+const clamp = v => Math.min(Math.max(v, 0), 1);
+
+function decide(lm) {
+  const r1 = curl(lm, 8, 6), r2 = curl(lm, 12, 10);
+  const c1 = r1 < BEND, c2 = r2 < BEND, c3 = curl(lm, 16, 14) < BEND, c4 = curl(lm, 20, 18) < BEND;
+  const far = dist(lm[4], lm[5]) > FAR;
+  let name = null;
+  if (!c1 && !c2 && c3 && c4 && far) name = 'scroll';
+  else if (c1 && c2 && c3 && c4) name = far ? 'double' : 'screenshot';
+  else if (r1 < r2 - 0.15) name = 'left';
+  else if (r2 < r1 - 0.15) name = 'right';
+  else if (!c1 && !c2 && !far) name = 'move';
+  return name;
+}
+
+function targetAt() {
+  const r = sandbox.getBoundingClientRect();
+  return { el: document.elementFromPoint(r.left + cx, r.top + cy), x: r.left + cx, y: r.top + cy };
+}
+
+function moveCursor(lm) {
+  const r = sandbox.getBoundingClientRect();
+  const nx = clamp(((1 - lm[5].x) - MARGIN) / (1 - 2 * MARGIN));
+  const ny = clamp((lm[5].y - MARGIN) / (1 - 2 * MARGIN));
+  const tx = nx * r.width, ty = ny * r.height;
+  const d = Math.hypot(tx - cx, ty - cy);
+  if (d < 2) return;
+  const t = Math.min(d / 120, 1), s = 6 * (1 - t) + t;
+  cx += (tx - cx) / s; cy += (ty - cy) / s;
+  cursor.style.transform = `translate(${cx}px,${cy}px)`;
+}
+
+function act(name) {
+  const { el, x, y } = targetAt();
+  if (name === 'screenshot') {
+    const f = $('#flash'); f.style.opacity = .8; setTimeout(() => f.style.opacity = 0, 120);
+    say('Screenshot taken (the desktop version saves a PNG file)');
+    return;
+  }
+  const rip = document.createElement('div'); rip.className = 'ripple';
+  rip.style.left = cx + 'px'; rip.style.top = cy + 'px'; sandbox.appendChild(rip);
+  setTimeout(() => rip.remove(), 600);
+  if (!el) return;
+  if (name === 'left') el.click();
+  if (name === 'right') el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+  if (name === 'double') el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+}
+
+function doScroll(lm) {
+  const y = lm[9].y;
+  if (prevScroll !== null) {
+    const diff = prevScroll - y;
+    if (Math.abs(diff) > SCROLL_DEAD) {
+      const { el } = targetAt();
+      const box = el && el.closest('.scroller');
+      if (box) box.scrollTop -= diff * SCROLL_SPEED;
+    }
+  }
+  prevScroll = y;
+}
+
+function onResults(res) {
+  if (canvas.width !== video.videoWidth) { canvas.width = video.videoWidth; canvas.height = video.videoHeight; }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!res.multiHandLandmarks || !res.multiHandLandmarks.length) {
+    gestureEl.textContent = 'no hand'; cur = null; prevScroll = null; return;
+  }
+  const lm = res.multiHandLandmarks[0], W = canvas.width, H = canvas.height;
+  ctx.strokeStyle = '#d6e6de'; ctx.lineWidth = 3;
+  LINKS.forEach(([a, b]) => { ctx.beginPath(); ctx.moveTo(lm[a].x * W, lm[a].y * H); ctx.lineTo(lm[b].x * W, lm[b].y * H); ctx.stroke(); });
+  ctx.fillStyle = '#e8335d';
+  lm.forEach(p => { ctx.beginPath(); ctx.arc(p.x * W, p.y * H, 4, 0, 7); ctx.fill(); });
+
+  const name = decide(lm), now = performance.now();
+  gestureEl.textContent = name || 'unknown';
+  if (name !== cur) { cur = name; since = now; fired = false; }
+  if (name !== 'scroll') prevScroll = null;
+  if (name === 'move') moveCursor(lm);
+  else if (name === 'scroll') doScroll(lm);
+  else if (name && !fired && now - since > HOLD && now - lastAct > COOLDOWN) { act(name); fired = true; lastAct = now; }
+}
+
+let running = false, stream = null, handsModel = null;
+
+async function start() {
+  const btn = $('#startBtn'), status = $('#status');
+  btn.disabled = true; status.textContent = 'Starting camera...';
+  try {
+    if (typeof Hands === 'undefined') throw new Error('hands');
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    video.srcObject = stream; await video.play();
+    handsModel = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}` });
+    handsModel.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+    handsModel.onResults(onResults);
+    const r = sandbox.getBoundingClientRect(); cx = r.width / 2; cy = r.height / 2;
+    cursor.style.transform = `translate(${cx}px,${cy}px)`; cursor.style.display = 'block';
+    status.textContent = 'Show your hand to the camera. The first detection can take a few seconds.';
+    btn.textContent = 'Stop camera'; btn.disabled = false;
+    running = true;
+    const hands = handsModel;
+    const loop = async () => {
+      if (!running) return;
+      if (video.readyState >= 2) await hands.send({ image: video });
+      if (running) requestAnimationFrame(loop);
+    };
+    loop();
+  } catch (e) {
+    btn.disabled = false;
+    status.textContent = e.message === 'hands'
+      ? 'The hand tracking library did not load. Check your internet connection and reload the page.'
+      : 'Camera not available. Allow camera access in your browser, close other apps using the camera, then try again.';
+  }
+}
+
+function stop() {
+  running = false;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; video.srcObject = null;
+  if (handsModel) { try { handsModel.close(); } catch (e) {} handsModel = null; }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  cursor.style.display = 'none';
+  gestureEl.textContent = 'camera off';
+  cur = null; prevScroll = null;
+  $('#startBtn').textContent = 'Start camera';
+  $('#status').textContent = 'Camera is off. Press Start camera to use it again.';
+}
+
+$('#startBtn').addEventListener('click', () => { running ? stop() : start(); });
+</script>
+</body>
+</html>
